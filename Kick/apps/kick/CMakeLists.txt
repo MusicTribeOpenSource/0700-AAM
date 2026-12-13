@@ -141,6 +141,10 @@ target_link_libraries(${TargetName}
 		contracts
 		ipc
 )
+if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+  # keyboard_detector.cpp asks Carbon's TIS API for the current keyboard layout
+  target_link_libraries(${TargetName} PRIVATE "-framework Carbon")
+endif()
 #add_subdirectory(../../modules ${CMAKE_CURRENT_BINARY_DIR}/kick/modules)
 #add_subdirectory(../../modules ${CMAKE_BINARY_DIR}/modules)
 
