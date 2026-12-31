@@ -221,7 +221,8 @@ public:
             : juce::DocumentWindow( name, juce::Colours::black, 0 )
         {
             setTitle( name );
-            setContentOwned( &kick_ui::KickHome::Instance(), true );
+            // KickHome is a static object, so the window must not delete it.
+            setContentNonOwned( &kick_ui::KickHome::Instance(), true );
         }
 
         ~HomeWindow() final = default;

@@ -138,6 +138,9 @@ namespace mt
 
     MTAudioManager::~MTAudioManager()
     {
+        // This runs when the program exits. The screens are gone by now, and not all of them removed themselves as listeners.
+        listeners.clear();
+
         MTAudioRecorderManager::closeRecorder();
         internalTimer.stopTimer();
         _previewer = nullptr;

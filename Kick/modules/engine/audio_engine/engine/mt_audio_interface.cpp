@@ -125,6 +125,10 @@ namespace mt
     // API definitions
     MTAudioInterface& getAudioInterface()
     {
+        // Statics are destroyed in reverse order. The audio device uses JUCE's list of MIDI device callbacks until it is gone, so
+        // create that list first.
+        static const auto midiDeviceList = juce::MidiDeviceListConnection::make( [] {} );
+
         static MTAudioInterface _audioInterface( ProjectInfo::projectName, ProjectInfo::companyName, ProjectInfo::versionString );
         return _audioInterface;
     }

@@ -64,7 +64,13 @@ namespace AudIO
     {
     public:
         DesignImpl( uint32_t nIn, uint32_t nOut );
-        ~DesignImpl() = default;
+        ~DesignImpl()
+        {
+            // Objects look themselves up in the design while they are destroyed. Empty the map first, so that they find nothing
+            // instead of a map that is already gone.
+            _objects.clear();
+            _objectPointers.clear();
+        }
 
         void prepareToPlay( uint32_t sampleRate, uint32_t blockSize );
 
