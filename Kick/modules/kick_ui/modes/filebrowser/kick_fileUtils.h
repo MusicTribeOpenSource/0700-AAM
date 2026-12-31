@@ -32,14 +32,13 @@ namespace ui
         LoadSamplesAndAnimation();
         ~LoadSamplesAndAnimation();
 
-        void startLoading( const juce::Array<juce::File>& assetsFiles, bool IsMultiple, std::function<void()> onCompleteCallback );
+        void startLoading( const juce::Array<juce::File>& assetsFiles, std::function<void()> onCompleteCallback );
         bool isSampleLoaded() { return sampleLoaded; }
 
     private:
         void                    run() override;
-        void                    addMultipleAssets();
-        void                    addAsset();
-        bool                    isMultiple{ true };
+        void                    ensureProgram();
+        void                    assignToPads( const juce::Array<juce::File>& Files );
         bool                    sampleLoaded{ false };
         juce::Array<juce::File> assetsFile;
         juce::String            sampleFileList{ ".wav;bwf;aif;aiff;flac;ogg;mp3;wmv;asf;wm;wma" };

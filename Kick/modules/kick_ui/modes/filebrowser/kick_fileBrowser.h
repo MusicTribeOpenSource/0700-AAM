@@ -252,7 +252,7 @@ namespace ui
         void showAuditionComponent();
         void addMultipleAssets( juce::Array<juce::File> assetFile );
         void createProject( juce::String value );
-        void loadSample( const juce::Array<juce::File>& assetFiles, bool IsMultiple );
+        void loadSample( const juce::Array<juce::File>& assetFiles );
         void mouseDown( const juce::MouseEvent& e ) override;
         void timerCallback() override;
 

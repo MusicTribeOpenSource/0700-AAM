@@ -198,11 +198,11 @@ namespace ui
         };
 
         bottom.loadButton.onClick = [&]() {
-            loadSample( selectedFile, false );
+            loadSample( selectedFile );
         };
 
         bottom.loadAllButton.onClick = [&]() {
-            loadSample( dirList, true );
+            loadSample( dirList );
         };
         bottom.auditionButton.onClick = [&]() {
             bottom.auditionButton.incrementSelection();
@@ -597,7 +597,7 @@ namespace ui
                     ui::LoadProjectAndAnimation::getInstance().startLoading( file );
                 }
                 else
-                    loadSample( tempList[Row], false );
+                    loadSample( tempList[Row] );
             }
         };
 
@@ -1207,21 +1207,13 @@ namespace ui
         ui::LoadProjectAndAnimation::getInstance().startLoading( file );
     }
 
-    void FileBrowser::loadSample( const juce::Array<juce::File>& assetFiles, bool IsMultiple )
+    void FileBrowser::loadSample( const juce::Array<juce::File>& assetFiles )
     {
-        sampleAnimation->startLoading( assetFiles, IsMultiple, [&, assetFiles]() {
+        sampleAnimation->startLoading( assetFiles, [&]() {
             sampleAnimation->stopAnimation();
+            // Show the pads right away, so that the user sees where the samples went.
             if( sampleAnimation->isSampleLoaded() )
-            {
-                for( auto asset : assetFiles )
-                {
-                    if( asset.hasFileExtension( sampleFileList ) )
-                    {
-                        statusBar.setBoxInfo( asset.getFileNameWithoutExtension() + " has Loaded" );
-                        break;
-                    }
-                }
-            }
+                kick_ui::signals::sigScreenOpen( kick_ui::Screen::MenuAssignSample );
         } );
     }
 
