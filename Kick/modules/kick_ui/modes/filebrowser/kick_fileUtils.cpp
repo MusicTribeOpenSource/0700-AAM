@@ -1,5 +1,7 @@
 #pragma once
 #include <kick_ui/modes/filebrowser/kick_fileUtils.h>
+#include <algorithm>
+#include <map>
 namespace ui
 {
     namespace fileUtils
@@ -151,115 +153,97 @@ namespace ui
     {
     }
 
-    void LoadSamplesAndAnimation::startLoading( const juce::Array<juce::File>& assetsFiles, bool IsMultiple, std::function<void()> onCompleteCallback )
+    void LoadSamplesAndAnimation::startLoading( const juce::Array<juce::File>& assetsFiles, std::function<void()> onCompleteCallback )
     {
         sampleLoaded       = false;
         completionCallback = std::move( onCompleteCallback );
         assetsFile         = assetsFiles;
-        isMultiple         = IsMultiple;
         startThread();
         startAnimation();
     }
 
-    void LoadSamplesAndAnimation::addMultipleAssets()
+    void LoadSamplesAndAnimation::ensureProgram()
     {
-        auto&                     ae        = mt::getAudioInterface();
-        std::vector<juce::String> assets    = ae.getAssets( mt::AssetTypes::Samples );
-        bool                      firstTime = true;
-        for( auto assetFile : assetsFile ) //Whatever we want to load
-        {
-            for( auto asset : assets ) //Already Loaded Samples
-            {
-                if( ( asset != assetFile.getFullPathName() ) )
-                    if( assetFile.hasFileExtension( sampleFileList ) )
-                    {
-                        if( ae.addAsset( assetFile.getFullPathName(), mt::AssetTypes::Samples ) == mt::AssetAdded )
-                        {
-                            if( firstTime ) //assigning one sample to one pad for the first time
-                            {
-                                if( ui::fileUtils::lastPressedPad < 0 )
-                                    ui::fileUtils::lastPressedPad = 0;
-                                ae.addSampleToProgram( ae.getSelectedProgram(), ui::fileUtils::lastPressedPad + mt::getAudioInterface().getBankOffset(), assetFile.getFullPathName() );
-                                juce::Logger::outputDebugString( assetFile.getFullPathName() + " Sample assigned to Pad: " + juce::String( ui::fileUtils::lastPressedPad + mt::getAudioInterface().getBankOffset() ) );
-                                firstTime = false;
-                            }
-                            sampleLoaded = true;
-                        }
-                    }
-            }
-        }
-        if( !assets.size() ) //if nothing is loaded
-        {
-            for( auto dir : assetsFile )
-                if( dir.hasFileExtension( sampleFileList ) )
-                {
-                    if( ae.addAsset( dir.getFullPathName(), mt::AssetTypes::Samples ) == mt::AssetAdded )
-                    {
-                        if( firstTime )
-                        {
-                            if( ui::fileUtils::lastPressedPad < 0 )
-                                ui::fileUtils::lastPressedPad = 0;
-                            ae.addSampleToProgram( ae.getSelectedProgram(), ui::fileUtils::lastPressedPad + mt::getAudioInterface().getBankOffset(), dir.getFullPathName() );
-                            juce::Logger::outputDebugString( dir.getFullPathName() + " Sample assigned to Pad: " + juce::String( ui::fileUtils::lastPressedPad + mt::getAudioInterface().getBankOffset() ) );
-                            firstTime = false;
-                        }
-                        sampleLoaded = true;
-                    }
-                }
-        }
+        auto& ae = mt::getAudioInterface();
+        if( ae.getSelectedProgramData() )
+            return;
+
+        if( !ae.getNumSequences() )
+            ae.createSequence();
+        const auto sequence = ae.getSelectedSequence();
+        if( !ae.getNumTracks( sequence ) )
+            ae.createTrack( sequence );
+
+        const auto program = ae.createProgram( mt::MTProgramType::Drum );
+        ae.setSelectedProgram( program );
+        if( !ae.getProgramForTrack( sequence, ae.getSelectedTrack() ) )
+            ae.setProgramToTrack( program, sequence, ae.getSelectedTrack() );
     }
 
-    void LoadSamplesAndAnimation::addAsset()
+    void LoadSamplesAndAnimation::assignToPads( const juce::Array<juce::File>& Files )
     {
-        juce::MessageManager::callAsync( [&]() {
-            if( !assetsFile.size() )
-            {
-                auto p = new FilePopup( "Please Select the sample to load", false, false );
-                mt::utils::showDialog(
-                    "WARNING!", p, [p, this]( int R ) { delete p; }, { 0, 0, 600, 360 }, Theme::backgroundColour( 1 ), Theme::titleColour( 1 ), Theme::backgroundColour( 2 ) );
-            }
-            else
-            {
-                if( assetsFile.getLast().hasFileExtension( sampleFileList ) )
-                {
-                    auto& ae = mt::getAudioInterface();
-                    if( !ae.addAsset( assetsFile.getLast().getFullPathName(), mt::AssetTypes::Samples ) )
-                    {
-                        auto p = new FilePopup( "This Sample has already Loaded", false, false );
-                        mt::utils::showDialog(
-                            "WARNING!", p, [p, this]( int R ) { delete p; }, { 0, 0, 600, 360 }, Theme::backgroundColour( 1 ), Theme::titleColour( 1 ), Theme::backgroundColour( 2 ) );
-                    }
-                    else
-                    {
-                        if( ui::fileUtils::lastPressedPad < 0 )
-                            ui::fileUtils::lastPressedPad = 0;
-                        ae.addSampleToProgram( ae.getSelectedProgram(), ui::fileUtils::lastPressedPad + mt::getAudioInterface().getBankOffset(), assetsFile.getLast().getFullPathName() );
-                        juce::Logger::outputDebugString( "Sample assigned to Pad: " + juce::String( ui::fileUtils::lastPressedPad + mt::getAudioInterface().getBankOffset() ) );
-                        sampleLoaded = true;
-                        return;
-                    }
-                }
-                else
-                {
-                    auto p = new FilePopup( "Selected file cannot be loaded", false, false );
-                    mt::utils::showDialog(
-                        "WARNING!", p, [p, this]( int R ) { delete p; }, { 0, 0, 600, 360 }, Theme::backgroundColour( 1 ), Theme::titleColour( 1 ), Theme::backgroundColour( 2 ) );
-                }
-            }
-        } );
-        sampleLoaded = false;
+        auto&      ae         = mt::getAudioInterface();
+        const auto program    = ae.getSelectedProgram();
+        const auto bankOffset = ae.getBankOffset();
+        const auto type       = ae.getProgramType( program );
+
+        if( type != mt::MTProgramType::Drum && type != mt::MTProgramType::Clip )
+        {
+            // One sample covers all keys here, so only the first file can be used.
+            ae.addSampleToProgram( program, juce::jmax( 0, ui::fileUtils::lastPressedPad ) + bankOffset, Files.getFirst().getFullPathName() );
+            return;
+        }
+
+        std::map<int, juce::String> used;
+        std::vector<mt::MTISample*> samples;
+        ae.getProgramSamples( program, samples );
+        for( const auto* sample : samples )
+            if( sample && sample->layers[0]->source.get().isNotEmpty() )
+                used[sample->keyNote.get()] = sample->layers[0]->source.get();
+
+        // Start at the pad the user pressed last, or else at the first pad of the bank. Never replace the sample of a pad that is in use.
+        auto pad = juce::jmax( 0, ui::fileUtils::lastPressedPad ) + bankOffset;
+        for( const auto& file : Files )
+        {
+            const auto path = file.getFullPathName();
+            if( std::any_of( used.begin(), used.end(), [&]( const auto& it ) { return it.second == path; } ) )
+                continue;
+            while( pad < MIDI::MAX && used.count( pad ) )
+                ++pad;
+            if( pad > MIDI::MAX || used.count( pad ) )
+                break;
+            ae.addSampleToProgram( program, pad, path );
+            used[pad] = path;
+        }
     }
 
     void LoadSamplesAndAnimation::run()
     {
-        if( isMultiple )
-            addMultipleAssets();
-        else
-            addAsset();
-        if( completionCallback ) // Call the completion callback on the main thread
-        {
-            juce::MessageManager::callAsync( completionCallback );
-        }
+        juce::Array<juce::File> loaded;
+        for( const auto& file : assetsFile )
+            if( file.hasFileExtension( sampleFileList ) )
+            {
+                const auto result = mt::getAudioInterface().addAsset( file.getFullPathName(), mt::AssetTypes::Samples );
+                if( result == mt::AssetAdded || result == mt::AssetAlreadyExists )
+                    loaded.add( file );
+            }
+
+        juce::MessageManager::callAsync( [this, loaded]() {
+            if( loaded.isEmpty() )
+            {
+                auto p = new FilePopup( assetsFile.isEmpty() ? "Please Select the sample to load" : "Selected file cannot be loaded", false, false );
+                mt::utils::showDialog(
+                    "WARNING!", p, [p]( int ) { delete p; }, { 0, 0, 600, 360 }, Theme::backgroundColour( 1 ), Theme::titleColour( 1 ), Theme::backgroundColour( 2 ) );
+            }
+            else
+            {
+                ensureProgram();
+                assignToPads( loaded );
+                sampleLoaded = true;
+            }
+            if( completionCallback )
+                completionCallback();
+        } );
     }
 
 }
