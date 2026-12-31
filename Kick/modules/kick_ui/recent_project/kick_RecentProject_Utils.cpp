@@ -18,10 +18,15 @@ namespace ui
 
     void LoadProjectAndAnimation::startLoading( juce::File project )
     {
+        // A second tap can arrive before the animation covers the screen. Starting twice would leave one of two popups open forever.
+        if( ui::RecentProject::isProjectLoading )
+            return;
+
         ui::RecentProject::isProjectLoading = true;
         proj                                = project;
-        startThread();
+        // Start the animation first: onProjectLoaded() only stops an animation that is already running.
         startAnimation();
+        startThread();
     }
 
     void LoadProjectAndAnimation::onProjectLoaded( juce::File file )
